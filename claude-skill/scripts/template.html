@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixel Controller Wiring Map</title>
+<style>
+  :root {
+    --bg:#f3f5f9; --card:#fff; --ink:#1b2230; --mute:#667085; --line:#e3e7ee;
+    --brand:#3b5bdb; --brand-soft:#e8edff;
+    --ok:#1f9d55; --ok-soft:#e3f6ea; --err:#d64545; --err-soft:#fde8e8; --warn:#c77700; --warn-soft:#fff2d9;
+    --chk:#4b6bfb; --chk-soft:#eaf0ff; --idle:#98a2b3; --idle-soft:#f1f3f6;
+    --rx:#8b5cf6; --rx-soft:#f1ebff; --port:#0ea5e9; --port-soft:#e3f5fd;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#111827; color:#fff; padding:14px 20px 0; position:sticky; top:0; z-index:5; box-shadow:0 2px 10px #0003; }
+  .top { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  .top h1 { font-size:18px; margin:0; font-weight:650; letter-spacing:.2px; }
+  .top .meta { color:#9ca3af; font-size:12px; }
+  .top input { margin-left:auto; width:min(300px,100%); background:#1f2937; border:1px solid #374151; color:#fff; border-radius:10px; padding:8px 12px; font-size:14px; }
+  .ctrls { display:flex; gap:6px; margin-top:12px; flex-wrap:wrap; }
+  .ctrls button { background:#1f2937; color:#d1d5db; border:0; border-radius:10px 10px 0 0; padding:10px 16px; cursor:pointer; font:inherit; display:flex; align-items:center; gap:8px; }
+  .ctrls button.on { background:var(--bg); color:var(--ink); font-weight:650; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--idle); flex:none; }
+  .dot.ok { background:#22c55e; box-shadow:0 0 0 3px #22c55e33; } .dot.off { background:#ef4444; box-shadow:0 0 0 3px #ef444433; }
+  .bdg { border-radius:20px; padding:0 7px; font-size:11px; font-weight:700; line-height:18px; }
+  .bdg.e { background:var(--err); color:#fff; } .bdg.w { background:#f59e0b; color:#111; }
+  .tabs { display:flex; gap:4px; flex-wrap:wrap; padding:14px 20px 0; max-width:1240px; margin:0 auto; }
+  .tabs button { border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:999px; padding:7px 14px; cursor:pointer; font:inherit; font-size:13px; }
+  .tabs button.on { background:var(--brand); border-color:var(--brand); color:#fff; }
+  main { max-width:1240px; margin:0 auto; padding:16px 20px 80px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin:0 0 16px; box-shadow:0 1px 2px #1018280d; }
+  .card h2 { font-size:16px; margin:0 0 12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .card h2 .sub { color:var(--mute); font-weight:400; font-size:13px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+  .kpi { border:1px solid var(--line); border-radius:14px; padding:12px 14px; background:#fff; }
+  .kpi .l { color:var(--mute); font-size:12px; } .kpi .v { font-size:22px; font-weight:700; margin-top:2px; }
+  .kpi.ok { background:var(--ok-soft); border-color:#bfe6cd; } .kpi.err { background:var(--err-soft); border-color:#f5c2c2; } .kpi.warn { background:var(--warn-soft); border-color:#f3d9a4; }
+  .kpi button { margin-top:6px; }
+  .statline { color:var(--mute); font-size:12.5px; margin-top:12px; display:grid; gap:2px; }
+  .univ { display:flex; flex-wrap:wrap; gap:4px; margin-top:10px; }
+  .univ span { font-size:11px; border-radius:6px; padding:2px 6px; background:var(--idle-soft); color:var(--mute); cursor:help; }
+  .univ span.live { background:var(--ok-soft); color:var(--ok); } .univ span.bad { background:var(--err-soft); color:var(--err); font-weight:700; }
+  /* flow */
+  .flow { display:grid; grid-template-columns:auto 26px auto 26px 1fr; align-items:stretch; gap:0; margin:6px 0 4px; }
+  .node { border-radius:14px; padding:10px 14px; border:1.5px solid; min-width:150px; display:flex; flex-direction:column; justify-content:center; }
+  .node .t { font-size:11px; text-transform:uppercase; letter-spacing:.6px; opacity:.75; }
+  .node .n { font-weight:700; font-size:14px; }
+  .node .d { font-size:12px; color:var(--mute); }
+  .node.c { background:#111827; color:#fff; border-color:#111827; } .node.c .d { color:#9ca3af; }
+  .node.p { background:var(--port-soft); border-color:#9bd9f5; }
+  .node.r { background:var(--rx-soft); border-color:#c9b5fb; }
+  .arrow { display:flex; align-items:center; justify-content:center; color:#98a2b3; font-size:20px; }
+  .outs { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:8px; }
+  .feed { display:grid; grid-template-columns:120px 1fr; gap:10px; align-items:start; padding:10px 0; border-top:1px dashed var(--line); }
+  .feed:first-of-type { border-top:0; }
+  .feedlbl { background:var(--port-soft); border:1.5px solid #9bd9f5; border-radius:12px; padding:8px 10px; font-size:12px; }
+  .feedlbl b { font-size:14px; display:block; }
+  .feedlbl .chk { margin-top:4px; }
+  .tile { border:1.5px solid var(--line); border-radius:12px; padding:8px 10px; background:#fff; position:relative; min-height:64px; }
+  .tile .h { display:flex; justify-content:space-between; align-items:center; gap:6px; }
+  .tile .o { font-weight:700; font-size:13px; }
+  .tile .px { font-size:12px; color:var(--mute); }
+  .tile.ok { border-color:#9fd9b5; } .tile.err { border-color:#f0a3a3; background:var(--err-soft); }
+  .tile.warn { border-color:#f1cf8c; background:var(--warn-soft); } .tile.idle { background:var(--idle-soft); border-style:dashed; }
+  .tile .chips { margin-top:4px; }
+  .bar { height:5px; border-radius:4px; background:var(--line); margin-top:6px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--port); }
+  .chip { display:inline-block; border-radius:8px; padding:1px 8px; margin:2px 4px 2px 0; background:var(--brand-soft); color:#22307a; font-size:12px; cursor:help; }
+  .chip b { font-weight:500; opacity:.65; margin-left:2px; }
+  .chip.more { background:#fff1d6; color:#7a4b00; }
+  .chip.hit { outline:2.5px solid #f97316; background:#ffedd5; }
+  .pill { display:inline-flex; align-items:center; gap:4px; border-radius:999px; padding:1px 9px; font-size:12px; font-weight:600; white-space:nowrap; }
+  .pill.ok { background:var(--ok-soft); color:var(--ok); } .pill.err { background:var(--err-soft); color:var(--err); }
+  .pill.warn { background:var(--warn-soft); color:var(--warn); } .pill.idle { background:var(--idle-soft); color:var(--mute); }
+  .pill.chk { background:var(--chk-soft); color:var(--chk); }
+  .ports { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:10px; }
+  .mini { display:flex; gap:12px; font-size:12px; color:var(--mute); flex-wrap:wrap; margin-top:3px; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-size:12px; color:var(--mute); font-weight:600; padding:8px; border-bottom:1px solid var(--line); }
+  td { padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr:hover td { background:#fafbfd; }
+  .issue { display:grid; grid-template-columns:90px 1fr; gap:12px; padding:12px 0; border-top:1px solid var(--line); }
+  .issue:first-child { border-top:0; }
+  .issue .w { font-weight:650; } .issue .fix { color:var(--mute); margin-top:3px; } .issue .fix::before { content:"Fix: "; font-weight:650; color:var(--ink); }
+  .note { color:var(--mute); font-size:12.5px; }
+  .warnbox { background:var(--warn-soft); border:1px solid #f3d9a4; border-radius:12px; padding:10px 14px; margin:0 0 14px; }
+  .steps { counter-reset:s; list-style:none; padding:0; margin:6px 0 0; }
+  .steps li { counter-increment:s; position:relative; padding:4px 0 8px 36px; }
+  .steps li::before { content:counter(s); position:absolute; left:0; top:3px; width:24px; height:24px; border-radius:50%; background:var(--brand); color:#fff; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+  .help-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:16px; }
+  select, .btn { font:inherit; border:1px solid var(--line); border-radius:10px; padding:6px 10px; background:#fff; }
+  .btn { cursor:pointer; background:var(--brand); color:#fff; border-color:var(--brand); }
+  .btn.ghost { background:#fff; color:var(--brand); }
+  a { color:var(--brand); }
+  .empty { color:var(--idle); font-style:italic; font-size:12px; }
+  .foot { text-align:center; color:var(--mute); font-size:12px; margin-top:24px; }
+  @media (max-width:760px) { .flow { grid-template-columns:1fr; } .arrow { transform:rotate(90deg); height:22px; } .feed { grid-template-columns:1fr; } }
+  @media print { header { position:static; } .tabs, .top input { display:none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><h1 id="title">Pixel Controller Wiring Map</h1><span class="meta" id="meta"></span>
+    <input id="q" placeholder="Find a prop…  (e.g. Arch1)" autocomplete="off"></div>
+  <div class="ctrls" id="nav"></div>
+</header>
+<div class="tabs" id="sub"></div>
+<main id="main"></main>
+
+<script>
+let DATA = /*__DATA__*/null;
+const CONTROL = /*__CONTROL__*/null;   // set only when opened through the control helper
+let SEL = {ports: [], focus: null}, MSG = "";
+const RX = ["Smart 4-Port Receiver", "Smart 16-Port LR Receiver", "Smart 16 AC Receiver", "Smart 64x64 Matrix", "Smart 128x128 Matrix"];
+let cur = 0, page = "status";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const P = n => DATA.props[n] || {};
+const fmt = n => (+n || 0).toLocaleString();
+const lrNum = s => Math.floor((s.first - 1) / 4) + 1;
+
+function switchPos(rx) {   // receiver ID DIP switches: U = up/on, D = down/off, lowest bit first (as the controller page shows)
+  const n = rx.kind === 16 ? 2 : 4, id = rx.kind === 16 ? Math.floor(rx.bid / 4) : rx.bid;
+  let s = ""; for (let i = 0; i < n; i++) s += (id >> i) & 1 ? "U" : "D"; return s;
+}
+function chip(name, extra) {
+  const p = P(name);
+  const tip = `${name}\n${p.type || ""} · ${p.pixels} pixels\nxLights start channel ${p.start ?? "?"}` + (p.cascade > 1 ? `\nRuns through ${p.cascade} receiver outputs` : "");
+  return `<span class="chip${extra ? " more" : ""}" data-n="${esc(name)}" title="${esc(tip)}">${esc(name)}<b>${extra || p.pixels + " px"}</b></span>`;
+}
+function state(web, xl) {          // compare controller vs xLights pixel count
+  if (web == null) return ["idle", "no data"];
+  if (!web && !xl) return ["idle", "unused"];
+  if (web === xl) return ["ok", "✓ matches"];
+  if (!xl) return ["warn", "no xLights prop"];
+  if (!web) return ["err", "controller sends 0"];
+  return ["err", `xLights ${xl} · controller ${web}`];
+}
+const pc = x => x.of > 1 ? chip(x.name, `${x.px} px · string ${x.part}/${x.of}`) : chip(x.name);   // one piece (string) of a prop
+const pill = ([k, t]) => `<span class="pill ${k}">${t}</span>`;
+function counts(c) {
+  return {e: c.issues.filter(i => i.level === "error").length, w: c.issues.filter(i => i.level === "warning").length, k: c.issues.filter(i => i.level === "check").length};
+}
+
+function nav() {
+  document.getElementById("nav").innerHTML = DATA.controllers.map((c, i) => {
+    const n = counts(c);
+    return `<button class="${i === cur ? "on" : ""}" onclick="go(${i},'status')"><span class="dot ${c.hinks ? (c.online ? "ok" : "off") : ""}"></span>${esc(c.name)}${n.e ? `<span class="bdg e">${n.e}</span>` : ""}${n.w ? `<span class="bdg w">${n.w}</span>` : ""}</button>`;
+  }).join("");
+  const c = DATA.controllers[cur], n = counts(c);
+  const pages = [["status", "Overview"]];
+  [...new Set(c.streams.map(s => Math.floor((s.first - 1) / 16)))].forEach(b => pages.push(["b" + b, `Ports ${b * 16 + 1}–${b * 16 + 16}`]));
+  pages.push(["all", "All props"], ["issues", `Problems${n.e + n.w ? ` (${n.e + n.w})` : ""}`], ["help", "Test / change a port"]);
+  document.getElementById("sub").innerHTML = pages.map(([k, t]) => `<button class="${k === page ? "on" : ""}" onclick="go(${cur},'${k}')">${t}</button>`).join("");
+  document.getElementById("meta").textContent = `${c.name}${c.ip ? " · " + c.ip : ""} · read ${DATA.made}`;
+}
+
+/* ---------- overview ---------- */
+function status(c) {
+  const n = counts(c), us = Object.entries(c.univ || {});
+  const live = us.filter(([u, v]) => v[2] > 0).length, errs = us.reduce((a, [u, v]) => a + v[1], 0);
+  const conn = !c.hinks ? ["", "xLights data only", "not a HinksPix"] : !c.online ? ["err", "Offline", "no answer from " + c.ip]
+             : live ? ["ok", "Receiving", `${live} of ${us.length} universes live`] : ["", "Online", "no show data right now"];
+  const nRx = c.streams.reduce((a, s) => a + (s.smart ? s.smart.length : 0), 0);
+  let h = `<div class="card"><h2>${esc(c.name)} <span class="sub">${esc(c.vendor)} ${esc(c.model)} · ${esc(c.ip)}${c.fullControl ? " · xLights has full control" : ""}</span></h2>
+   <div class="kpis">
+    <div class="kpi ${conn[0]}"><div class="l">Connection</div><div class="v">${conn[1]}</div><div class="note">${conn[2]}</div></div>
+    <div class="kpi ${n.e ? "err" : n.w ? "warn" : "ok"}"><div class="l">Problems</div><div class="v">${n.e} errors · ${n.w} warnings</div><div class="note">${n.k} to check · <a href="#" onclick="go(${cur},'issues');return false">show</a></div></div>
+    <div class="kpi"><div class="l">Props</div><div class="v">${c.propCount}</div></div>
+    <div class="kpi"><div class="l">Pixels (xLights)</div><div class="v">${fmt(c.pixelTotal)}</div></div>
+    <div class="kpi"><div class="l">Ports in use</div><div class="v">${c.streams.reduce((a, s) => a + s.ports.filter(p => (p.web && p.web.pixels) || p.xl).length, 0)}</div></div>
+    <div class="kpi"><div class="l">Smart receivers</div><div class="v">${nRx}</div></div>
+    ${us.length ? `<div class="kpi ${errs ? "err" : ""}"><div class="l">Packet errors</div><div class="v">${fmt(errs)}</div></div>` : ""}
+   </div>`;
+  const st = c.status || {};
+  if (c.online) h += `<div class="statline">${["F", "G", "H", "J"].map(k => st[k] ? `<div>${esc(st[k].replace(/\s+/g, " "))}</div>` : "").join("")}</div>`;
+  if (us.length) h += `<div class="univ">${us.map(([u, v]) => `<span class="${v[1] ? "bad" : v[2] > 0 ? "live" : ""}" title="Universe ${u}: ${fmt(v[0])} packets, ${v[1]} errors${v[2] > 0 ? ", receiving now" : ""}">U${u}${v[1] ? " ⚠" + v[1] : ""}</span>`).join("")}</div>`;
+  h += `</div>`;
+
+  h += `<div class="card"><h2>How the data flows <span class="sub">controller → port → receiver → outputs → props. Click a row to open it.</span></h2>`;
+  c.streams.forEach(s => {
+    const pg = "b" + Math.floor((s.first - 1) / 16);
+    if (s.smart) s.smart.forEach(rx => {
+      const outs = rx.outputs.filter(o => o.props && o.props.length);
+      const bad = rx.outputs.some(o => tileState(o)[0] === "err");
+      h += `<div class="flow" style="cursor:pointer" onclick="go(${cur},'${pg}')">
+        <div class="node c"><span class="t">Controller</span><span class="n">${esc(c.name)}</span><span class="d">${esc(c.ip)}</span></div><div class="arrow">➜</div>
+        <div class="node p"><span class="t">Long-range port</span><span class="n">LR ${lrNum(s)}</span><span class="d">string ports ${s.first}–${s.first + 3}</span></div><div class="arrow">➜</div>
+        <div class="node r"><span class="t">${RX[rx.type] || "Receiver"}</span><span class="n">ID ${rx.bid} · switches ${switchPos(rx)} ${bad ? pill(["err", "check"]) : ""}</span>
+          <span class="d">${outs.length} outputs used: ${outs.map(o => `<b>${o.out}</b> ${esc(o.props.map(x => x.name).join(", "))}`).join(" · ") || "none"}</span></div></div>`;
+    });
+    else s.ports.filter(p => p.props.length || (p.web && p.web.pixels)).forEach(p => {
+      const stt = state(p.web ? p.web.pixels : null, p.xl);
+      h += `<div class="flow" style="cursor:pointer" onclick="go(${cur},'${pg}')">
+        <div class="node c"><span class="t">Controller</span><span class="n">${esc(c.name)}</span><span class="d">${esc(c.ip)}</span></div><div class="arrow">➜</div>
+        <div class="node p"><span class="t">String port</span><span class="n">Port ${p.port}</span><span class="d">${p.web ? fmt(p.web.pixels) + " px" : ""}</span></div><div class="arrow">➜</div>
+        <div class="node" style="border-color:var(--line)"><span class="t">Props ${pill(stt)}</span><span>${p.props.map(pc).join("") || '<span class="empty">nothing in xLights</span>'}</span></div></div>`;
+    });
+  });
+  if (!c.streams.length) h += `<p class="empty">Nothing configured on this controller.</p>`;
+  h += `</div>`;
+  if (c.unassigned.length) h += `<div class="card"><h2>On this controller but no port set <span class="sub">these props get no data</span></h2>${c.unassigned.map(n => chip(n)).join("")}</div>`;
+  return h;
+}
+
+/* ---------- ports ---------- */
+function tileState(o) { return state(o.pixels, o.xl || 0); }
+function streamBlock(c, s) {
+  if (!s.smart) {
+    let h = `<div class="card"><h2>String ports ${s.first}–${s.first + 3} <span class="sub">wired straight to the controller</span></h2><div class="ports">`;
+    s.ports.forEach(p => {
+      const w = p.web, [k, t] = state(w ? w.pixels : null, p.xl);
+      h += `<div class="tile ${k}"><div class="h"><span class="o">Port ${p.port}</span>${pill([k, t])}</div>
+        <div class="mini"><span>${w ? fmt(w.pixels) + " px" : "—"}</span>${w && w.pixels ? `<span>ch ${fmt(w.start)}–${fmt(w.end)}</span><span>☀ ${w.bright}%</span>` : ""}</div>
+        <div class="chips">${p.props.map(pc).join("") || '<span class="empty">no props</span>'}</div></div>`;
+    });
+    return h + `</div></div>`;
+  }
+  let h = `<div class="card"><h2>LR ${lrNum(s)} <span class="sub">string ports ${s.first}–${s.first + 3} travel down one long-range cable</span></h2>`;
+  s.smart.forEach(rx => {
+    h += `<div class="flow"><div class="node c"><span class="t">Controller</span><span class="n">${esc(c.name)}</span></div><div class="arrow">➜</div>
+      <div class="node p"><span class="t">Long-range port</span><span class="n">LR ${lrNum(s)}</span></div><div class="arrow">➜</div>
+      <div class="node r"><span class="t">${RX[rx.type] || "Receiver"}</span><span class="n">Board ID ${rx.bid} · ID switches ${switchPos(rx)}</span>
+      <span class="d">${rx.fromXL ? "controller did not answer — from xLights only" : "each string port below is split across the receiver outputs next to it"}</span></div></div>`;
+    for (let k = 0; k < 4; k++) {
+      const p = s.ports[k], w = p.web, outs = rx.outputs.filter(o => o.k === k);
+      const xl = outs.reduce((a, o) => a + (o.xl || 0), 0);
+      const st = rx.fromXL ? ["idle", "—"] : state(w ? w.pixels : null, xl);
+      if (!outs.some(o => o.pixels || (o.props && o.props.length)) && !(w && w.pixels)) continue;
+      h += `<div class="feed"><div class="feedlbl"><b>Port ${p.port}</b>${w ? `${fmt(w.pixels)} px<br>ch ${fmt(w.start)}–${fmt(w.end)}<br>☀ ${w.bright}%` : ""}<div class="chk">${pill(st)}</div></div><div class="outs">`;
+      outs.forEach(o => {
+        const props = o.props || [], [tk, tt] = rx.fromXL ? ["", ""] : tileState(o);
+        const pct = w && w.pixels ? Math.round(100 * o.pixels / w.pixels) : 0;
+        h += `<div class="tile ${props.length || o.pixels ? tk : "idle"}"><div class="h"><span class="o">Output ${o.out}</span>${props.length || o.pixels ? pill([tk || "idle", tt || "—"]) : '<span class="pill idle">unused</span>'}</div>
+          <div class="mini"><span>${fmt(o.pixels)} px</span>${o.startPixel ? `<span>starts at pixel ${fmt(o.startPixel)}</span>` : ""}</div>
+          <div class="chips">${props.map(pc).join("")}</div>
+          ${pct ? `<div class="bar" title="${pct}% of port ${p.port}"><i style="width:${pct}%"></i></div>` : ""}</div>`;
+      });
+      h += `</div></div>`;
+    }
+    const spans = [...new Set(rx.outputs.flatMap(o => (o.props || []).filter(x => x.of > 1).map(x => x.name)))];
+    spans.forEach(n => {
+      const outs = rx.outputs.filter(o => (o.props || []).some(x => x.name === n));
+      h += `<p class="note">↳ <b>${esc(n)}</b> (${fmt(P(n).pixels)} px in ${outs.length} strings) uses receiver outputs ${outs.map(o => o.out).join(", ")}. String order follows xLights' usual numbering; confirm on the prop if a string looks swapped.</p>`;
+    });
+  });
+  return h + `</div>`;
+}
+
+/* ---------- all props ---------- */
+function allProps(c) {
+  const rows = [];
+  c.streams.forEach(s => {
+    s.ports.forEach(p => p.props.forEach(x => rows.push([x.name, p.port + (x.of > 1 ? ` (string ${x.part}/${x.of})` : ""), "direct", "—", x])));
+    (s.smart || []).forEach(rx => rx.outputs.forEach(o => (o.props || []).forEach(x =>
+      rows.push([x.name, s.first + o.k, `LR ${lrNum(s)} · ${RX[rx.type]} ID ${rx.bid}`, `${o.out}${x.of > 1 ? ` (string ${x.part}/${x.of})` : ""}`, x]))));
+  });
+  rows.sort((a, b) => a[0].localeCompare(b[0], undefined, {numeric: true}));
+  return `<div class="card"><h2>All props on ${esc(c.name)} <span class="sub">${rows.length} connections</span></h2><table><tr><th>Prop</th><th>Type</th><th>Pixels</th><th>Start channel</th><th>Port</th><th>Through</th><th>Receiver output</th></tr>` +
+    rows.map(r => { const p = P(r[0]); return `<tr><td>${chip(r[0])}</td><td>${esc(p.type)}</td><td>${fmt(r[4].px)}${r[4].of > 1 ? ` <span class="note">of ${fmt(p.pixels)}</span>` : ""}</td><td>${fmt(p.start)}</td><td>${r[1]}</td><td>${esc(r[2])}</td><td>${r[3]}</td></tr>`; }).join("") + `</table></div>`;
+}
+
+/* ---------- problems ---------- */
+const LV = {error: ["err", "Error", "A real fault: something will not light, or lights wrong."],
+            warning: ["warn", "Warning", "Probably a problem. Worth fixing."],
+            check: ["chk", "Check", "May be on purpose. Look once and decide."]};
+function issues(c) {
+  const live = CONTROL && c.hinks && c.online;
+  const fixable = c.issues.map((i, n) => [i, n]).filter(([i]) => i.action && i.level !== "check");
+  let h = `<div id="msg">${MSG}</div>`;
+  if (live && fixable.length) h += `<div class="card"><h2>Fix on the controller <span class="sub">${fixable.length} error/warning fix${fixable.length > 1 ? "es" : ""} ready</span></h2>
+     <p class="note">These set the controller's port to what xLights expects. Each one backs up first (undo on the Test / change tab), saves, then reads back to confirm.${c.fullControl ? " xLights has full control, so its next Upload Output would make the same change anyway." : ""}</p>
+     <button class="btn" onclick="fixAll()">Fix all ${fixable.length} errors &amp; warnings…</button></div>`;
+  else if (!CONTROL && c.issues.some(i => i.action)) h += `<div class="warnbox">Some of these can be fixed with one click. Start the map with <b>Open wiring map (with controls).cmd</b> to get the Fix buttons.</div>`;
+  ["error", "warning", "check"].forEach(l => {
+    const list = c.issues.map((i, n) => [i, n]).filter(([i]) => i.level === l);
+    h += `<div class="card"><h2>${pill([LV[l][0], LV[l][1] + "s · " + list.length])} <span class="sub">${LV[l][2]}</span></h2>` +
+      (list.length ? list.map(([i, n]) => `<div class="issue"><div>${pill([LV[l][0], LV[l][1]])}</div><div><div class="w">${esc(i.where)}</div><div>${esc(i.text)}</div>${i.fix ? `<div class="fix">${esc(i.fix)}</div>` : ""}
+          ${live && i.action ? `<div style="margin-top:6px"><button class="btn${l === "check" ? " ghost" : ""}" onclick="fixOne(${n})">Fix: ${esc(i.action.label)}</button>${i.action.risk ? ` <span class="note">⚠ ${esc(i.action.risk)}</span>` : ""}</div>` : ""}</div></div>`).join("")
+        : `<p class="note">${l === "error" ? "✓ No errors." : "None."}</p>`) + `</div>`;
+  });
+  return h;
+}
+async function applyFixes(list) {
+  const c = DATA.controllers[cur], out = [];
+  for (const a of list) {
+    const r = await api("/api/port", {controller: c.name, ports: a.ports, changes: a.changes});
+    out.push(`<div class="note">${r.ok ? "✓" : "✗"} ${esc(a.label)}${r.results ? " · read back: <b>" + esc(r.results.map(x => x.check).join(", ")) + "</b>" : " · " + esc(r.msg)}</div>`);
+    if (!r.ok) break;
+  }
+  await refreshData();
+  say(`<b>Fixes on ${esc(c.name)}</b>${out.join("")}<div class="note">Backups are on the Test / change tab under Undo.</div>`, out.every(x => x.includes("✓")) ? "ok" : "err");
+}
+async function fixOne(n) {
+  const c = DATA.controllers[cur], a = c.issues[n].action;
+  const playing = await api("/api/playing", {controller: c.name});
+  if (!confirm(`${playing.playing ? "⚠ A SHOW IS PLAYING.\n\n" : ""}${a.label} on ${c.name}?${a.risk ? "\n\n⚠ " + a.risk : ""}\n\nThe current settings are backed up first.`)) return;
+  say("Fixing…"); await applyFixes([a]);
+}
+async function fixAll() {
+  const c = DATA.controllers[cur], list = c.issues.filter(i => i.action && i.level !== "check").map(i => i.action);
+  const playing = await api("/api/playing", {controller: c.name});
+  if (!confirm(`${playing.playing ? "⚠ A SHOW IS PLAYING.\n\n" : ""}Make these ${list.length} change(s) on ${c.name}?\n\n${list.map(a => "• " + a.label).join("\n")}\n\nEach is backed up first. "Check" items are not included; fix those one by one if you want them.`)) return;
+  say("Fixing…"); await applyFixes(list);
+}
+
+/* ---------- test / change ---------- */
+function help(c) {
+  const ports = c.streams.flatMap(s => s.ports.filter(p => (p.web && p.web.pixels) || p.xl).map(p => p.port));
+  return `<div class="card"><h2>Test or change a port</h2>
+   <p>Port: <select id="hp" onchange="helpPort()">${ports.map(p => `<option>${p}</option>`).join("")}</select> <span id="hpinfo"></span></p>
+   <div class="warnbox"><b>Before you start:</b> testing takes over the lights, so do it outside show hours and stop the player first.
+   ${c.fullControl ? "<br>xLights has <b>full control</b> of this controller: changes made on the controller's own pages are overwritten the next time xLights uploads. Change pixel counts and brightness <b>in xLights</b>, then upload." : ""}</div>
+   <div class="help-grid">
+    <div><h3>1 · Test a port</h3><p class="note">Light it up to find a bad pixel, connector or wire.</p><ol class="steps">
+      <li>Open the controller's test page: <a id="tlink" target="_blank"></a></li>
+      <li>Tick the port, pick a test pattern (a solid colour is easiest to see) and turn testing on.</li>
+      <li>Go to the prop. If it goes dark after a point, the fault is at the <b>first dark pixel</b> or the connector just before it.</li>
+      <li>Nothing lights at all: check the port fuse, the data wire, the pigtail at the controller or receiver, and power/injection.</li>
+      <li><b>Turn testing off</b> when done, or the show won't play on that port.</li></ol>
+      <p class="note">Or in xLights: Tools › Test, tick the controller and the prop's channels.</p></div>
+    <div><h3>2 · Change pixels or move a prop</h3><ol class="steps">
+      <li>xLights › <b>Layout</b> tab › click the prop.</li>
+      <li>Properties › <b>Controller Connection</b>: set <b>Port</b> (and <b>Smart Remote</b> if it's on a receiver). The pixel count comes from the prop's own nodes/strings.</li>
+      <li><b>Save</b>, then <b>Controllers</b> tab › select <b>${esc(c.name)}</b> › <b>Visualise</b> to check the new layout.</li>
+      <li><b>Upload Output</b> sends the new port setup to the controller.</li>
+      <li>Run this map again; the Problems tab should be clear.</li></ol></div>
+    <div><h3>3 · Adjust brightness</h3><ol class="steps">
+      <li>xLights › Layout › click the prop › <b>Controller Connection</b> › tick <b>Brightness</b> and set a percent (e.g. 30).</li>
+      <li>Props on the same port share one brightness on the controller, so give them the same value.</li>
+      <li>Save, then Controllers tab › <b>Upload Output</b>.</li>
+      <li>To try a level quickly: the port page <a id="plink" target="_blank"></a> has a Brightness drop-down. xLights puts its own value back on the next upload.</li></ol></div>
+   </div></div>`;
+}
+function helpPort() {
+  const c = DATA.controllers[cur], el = document.getElementById("hp"); if (!el) return;
+  const p = +el.value, b = Math.floor((p - 1) / 16) + 1;
+  const s = c.streams.find(s => p >= s.first && p < s.first + 4), pt = s && s.ports.find(x => x.port === p);
+  const names = pt ? pt.props.concat((s.smart || []).flatMap(r => r.outputs.filter(o => s.first + o.k === p).flatMap(o => o.props || []))) : [];
+  document.getElementById("hpinfo").innerHTML = `${pt && pt.web ? `<span class="pill idle">${fmt(pt.web.pixels)} px · ☀ ${pt.web.bright}%</span>` : ""} ${names.map(pc).join("")}`;
+  const t = document.getElementById("tlink"), l = document.getElementById("plink");
+  if (c.hinks) {
+    t.href = `http://${c.ip}/Test_${b}.html`; t.textContent = `Test Outputs › Ports ${(b - 1) * 16 + 1}–${b * 16}`;
+    l.href = `http://${c.ip}/PortConfig_${b}.html`; l.textContent = `String Ports ${(b - 1) * 16 + 1}–${b * 16}`;
+  } else { t.textContent = "(open the controller's own web page)"; l.textContent = "(controller's own web page)"; }
+}
+
+/* ---------- live control (only through hinkscontrol.py) ---------- */
+const CNAMES = {1: ["Red", "#ef4444"], 2: ["Green", "#22c55e"], 3: ["Blue", "#3b82f6"], 4: ["White", "#e5e7eb"], 5: ["R-G-B-W", "linear-gradient(90deg,#ef4444,#22c55e,#3b82f6,#e5e7eb)"]};
+function usedPorts(c) {
+  return c.streams.flatMap(s => s.ports.filter(p => (p.web && p.web.pixels) || p.xl).map(p => {
+    const names = p.props.map(x => x.name).concat((s.smart || []).flatMap(r => r.outputs.filter(o => s.first + o.k === p.port).flatMap(o => (o.props || []).map(x => x.name))));
+    return {port: p.port, web: p.web, names: [...new Set(names)]};
+  }));
+}
+function portWeb(c, n) { for (const s of c.streams) for (const p of s.ports) if (p.port === n) return p.web; return null; }
+async function api(path, body) {
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json", "X-Token": CONTROL.token}, body: JSON.stringify(body || {})});
+  return r.json();
+}
+function say(html, kind) { MSG = `<div class="warnbox" style="background:${kind === "ok" ? "var(--ok-soft)" : kind === "err" ? "var(--err-soft)" : "var(--warn-soft)"};border-color:${kind === "ok" ? "#bfe6cd" : kind === "err" ? "#f5c2c2" : "#f3d9a4"}">${html}</div>`; const el = document.getElementById("msg"); if (el) el.innerHTML = MSG; }
+
+function control(c) {
+  if (!CONTROL) return `<div class="card"><h2>Live controls are off</h2><p>This copy of the map is a plain file. To test ports and change settings from here, start it with <b>Open wiring map (with controls).cmd</b>. It runs a small helper on this PC that talks to the controllers.</p></div>`;
+  if (!c.hinks || !c.online) return `<div class="card"><h2>Live controls</h2><p class="empty">${esc(c.name)} is ${c.hinks ? "offline" : "not a HinksPix controller"}, so it can't be controlled from here.</p></div>`;
+  const ports = usedPorts(c);
+  if (!SEL.ports.length && ports.length) SEL.ports = [ports[0].port];
+  const banks = [...new Set(ports.map(p => Math.floor((p.port - 1) / 16)))];
+  const w = portWeb(c, SEL.ports[0]) || {};
+  const opt = (list, val, labels) => list.map((v, i) => `<option value="${esc(v)}"${String(v) === String(val) ? " selected" : ""}>${esc(labels ? labels[i] : v)}</option>`).join("");
+  return `<div class="card"><h2>Live controls — ${esc(c.name)} ${CONTROL.dry ? pill(["warn", CONTROL.canGoLive ? "PRACTICE MODE: nothing is sent to the controllers" : "DRY RUN: commands are logged, nothing is sent"]) : pill(["ok", "connected"])}</h2>
+   ${CONTROL.dry && CONTROL.canGoLive ? `<div class="warnbox" style="background:var(--brand-soft);border-color:var(--brand)">You're in <b>practice mode</b>: try every button, nothing changes on your controllers (what would be sent is written to <i>control log.txt</i>).
+     When you're ready to blink real lights and save real settings: <button class="btn" onclick="goLive()">Turn on live controls…</button></div>` : ""}
+   <div class="warnbox"><b>Real lights, real settings.</b> A test takes over the chosen ports until it stops. A change is saved on the controller right away.
+    Every change is backed up first and can be undone below.${c.fullControl ? " xLights has <b>full control</b> of this controller, so make the same change in xLights too, or its next <b>Upload Output</b> puts the old value back." : ""}
+    <div style="margin-top:6px"><button class="btn ghost" onclick="checkPlaying()">Is a show playing right now?</button> <span id="playing"></span></div></div>
+   <div id="msg">${MSG}</div>
+   <h3>1 · Pick the port(s)</h3>
+   <p class="note">Click to select. Hold <b>Ctrl</b> to pick several. A test works on one group of 16 at a time.</p>
+   ${banks.map(b => `<div style="margin:6px 0"><span class="note">Ports ${b * 16 + 1}–${b * 16 + 16}</span><div class="ports" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-top:4px">` +
+     ports.filter(p => Math.floor((p.port - 1) / 16) === b).map(p => `<div class="tile ${SEL.ports.includes(p.port) ? "ok" : ""}" style="cursor:pointer;min-height:0;${SEL.ports.includes(p.port) ? "background:var(--brand-soft);border-color:var(--brand)" : ""}" onclick="pick(${p.port},event)">
+       <div class="h"><span class="o">Port ${p.port}</span><span class="px">${p.web ? fmt(p.web.pixels) + " px · ☀" + p.web.bright + "%" : ""}</span></div>
+       <div class="note" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(p.names.join(", "))}">${esc(p.names.join(", ")) || "—"}</div></div>`).join("") + `</div></div>`).join("")}
+   <div class="help-grid" style="margin-top:10px">
+    <div><h3>2 · Test it</h3><p class="note">Blinks every pixel on the selected port(s), through any receiver on them.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0">${Object.entries(CNAMES).map(([k, [n, col]]) => `<button class="btn" style="background:${col};border-color:#0002;color:${k === "4" ? "#111" : "#fff"};text-shadow:0 0 2px #0006" onclick="runTest(${k})">Blink ${n}</button>`).join("")}</div>
+      <p>Stop by itself after <select id="secs">${opt([30, 60, 120, 300, 600], 120, ["30 s", "1 min", "2 min", "5 min", "10 min"])}</select>
+       <button class="btn" style="background:var(--err);border-color:var(--err)" onclick="runTest(0)">■ Stop test</button></p>
+      <p class="note">Dark after a point = fault at the <b>first dark pixel</b> or the connector just before it. Nothing lights = check the fuse, data wire, pigtail and power.</p></div>
+    <div><h3>3 · Change its settings</h3><p class="note">Starts from port ${SEL.ports[0] || "—"}'s current values. Only the boxes you change are sent; the same change goes to every selected port.</p>
+      <table style="margin-top:6px">
+       <tr><td>Brightness</td><td><select id="f_bright" data-was="${esc(w.bright)}">${opt(c.brightOpts.length ? c.brightOpts : [w.bright], w.bright, (c.brightOpts.length ? c.brightOpts : [w.bright]).map(v => v + " %"))}</select></td></tr>
+       <tr><td>Gamma</td><td><select id="f_gamma" data-was="${esc(w.gamma)}">${opt(c.gammaOpts.length ? c.gammaOpts : [w.gamma], w.gamma)}</select></td></tr>
+       <tr><td>Pixel count</td><td><input id="f_pixels" type="number" min="0" max="${c.maxPix}" value="${esc(w.pixels)}" data-was="${esc(w.pixels)}" style="width:100px"> <span class="note">max ${c.maxPix}</span></td></tr>
+       <tr><td>Start channel</td><td><input id="f_start" type="number" min="0" value="${esc(w.start)}" data-was="${esc(w.start)}" style="width:100px"></td></tr>
+       <tr><td>Direction</td><td><select id="f_dir" data-was="${esc(w.dir)}">${opt(["0", "1"], w.dir, ["Forward", "Reverse"])}</select></td></tr>
+       <tr><td>Colour order</td><td><select id="f_rgb" data-was="${esc(w.rgb)}">${opt(c.rgbOpts.map((_, i) => String(i)), w.rgb, c.rgbOpts)}</select></td></tr>
+       <tr><td>Null pixels</td><td><input id="f_null" type="number" min="0" value="${esc(w.null)}" data-was="${esc(w.null)}" style="width:100px"></td></tr>
+      </table>
+      <p><button class="btn" onclick="savePort()">Save to controller…</button></p></div>
+    <div><h3>4 · Undo</h3><p class="note">Backups made before each change, newest first. Restore puts a whole group of 16 ports back.</p>
+      <div id="bk"><button class="btn ghost" onclick="loadBackups()">Show backups</button></div></div>
+   </div></div>` + rescue(c);
+}
+/* emergency: a port died tonight, send its data out of a spare port */
+function localPorts(c) {
+  const out = [];
+  Object.entries(c.boards || {}).forEach(([b, kind]) => {
+    if (+kind !== 1) return;
+    for (let p = (b - 1) * 16 + 1; p <= b * 16; p++) {
+      const w = portWeb(c, p) || {}, names = (usedPorts(c).find(x => x.port === p) || {}).names || [];
+      out.push({port: p, pixels: +w.pixels || 0, names});
+    }
+  });
+  return out;
+}
+function rescue(c) {
+  const lp = localPorts(c), used = lp.filter(p => p.pixels), free = lp.filter(p => !p.pixels);
+  const lr = Object.entries(c.boards || {}).filter(([, k]) => +k === 2).map(([b]) => `${(b - 1) * 16 + 1}–${b * 16}`);
+  const cut = s => s.length > 48 ? s.slice(0, 46) + "…" : s;
+  const o = (list, label) => list.map(p => `<option value="${p.port}">${esc(cut(`Port ${p.port} · ${label(p)}`))}</option>`).join("");
+  return `<div class="card"><h2>A port died? Get it running tonight <span class="sub">move its lights to a spare port</span></h2>
+   <p class="note">This sends the dead port's data out of a spare port instead. Only the controller changes: xLights and the sequences keep sending the same channels, so the show works as soon as the cable is moved. Backed up first; undo with Restore above.</p>
+   ${!lp.length ? `<p class="empty">This controller has no local pixel ports, so there's nothing to move to.</p>` : `
+   <table style="max-width:640px">
+    <tr><td>Dead port</td><td><select id="mv_from" style="max-width:100%">${o(used, p => fmt(p.pixels) + " px" + (p.names.length ? " · " + p.names.join(", ") : ""))}</select></td></tr>
+    <tr><td>Move to</td><td><select id="mv_to" style="max-width:100%">${o(free, () => "free")}${o(used, p => "in use, " + fmt(p.pixels) + " px (swap)")}</select></td></tr>
+   </table>
+   <p class="note">${free.length} free local port${free.length === 1 ? "" : "s"}. Picking a port that's in use swaps the two (same group of 16 only).</p>
+   <p><button class="btn" onclick="moveTest()">1 · Blink the dead port (confirm it's the one)</button>
+      <button class="btn" onclick="movePort()">2 · Move it…</button>
+      <button class="btn ghost" onclick="moveTest(true)">3 · Blink the new port</button></p>
+   <ol class="note" style="margin:4px 0 0 18px">
+    <li>Blink the dead port first. If its lights come on, the port isn't dead: the problem is the cable or lights, and a move won't help.</li>
+    <li>Press Move. Then unplug the cable from the dead port and plug it into the new port. Power and fuse come with the new port.</li>
+    <li>Blink the new port to check, then you're set for the night.</li>
+    <li>Tomorrow: make it permanent in xLights (change the props' port to the new one, Upload Output), or fix the port and press Restore.${c.fullControl ? " <b>Until then, don't Upload Output from xLights</b>: it would put the data back on the dead port." : ""}</li>
+   </ol>`}
+   ${lr.length ? `<p class="note" style="margin-top:8px"><b>Long-range ports ${lr.join(", ")}</b> (to the smart receivers) can't be moved here, because the receiver settings would have to move too.
+     If one receiver output dies: move its cable to a free output on the same receiver, then in xLights change the prop's Smart Remote output and Upload Output.
+     If a whole long-range port dies: move the cable to a free long-range port and change the props' port in xLights, then Upload Output.</p>` : ""}
+  </div>`;
+}
+async function moveTest(toNew) {
+  const p = +document.getElementById(toNew ? "mv_to" : "mv_from").value;
+  SEL.ports = [p]; const keep = MSG; render(); MSG = keep;
+  window.scrollTo(0, document.body.scrollHeight);
+  await runTest(4);
+}
+async function movePort() {
+  const c = DATA.controllers[cur], from = +document.getElementById("mv_from").value, to = +document.getElementById("mv_to").value;
+  const target = localPorts(c).find(p => p.port === to), swap = !!(target && target.pixels);
+  const playing = await checkPlaying();
+  if (!confirm(`${playing ? "⚠ A SHOW IS PLAYING.\n\n" : ""}${swap ? "SWAP" : "Move"} port ${from} ${swap ? "and" : "to"} port ${to} on ${c.name}?\n\n` +
+      (swap ? `Each port takes the other's settings. Swap both cables afterwards.` : `Port ${to} takes port ${from}'s settings (channels, pixels, brightness, colour order). Port ${from} is set to 0 pixels.\nThen move the cable from port ${from} to port ${to}.`) +
+      `\n\nBacked up first.${c.fullControl ? "\n\nDon't Upload Output from xLights until you've changed the props' port there too." : ""}`)) return;
+  say("Moving…");
+  const r = await api("/api/move", {controller: c.name, from, to, swap});
+  if (r.results) await refreshData();
+  say(`<b>${esc(r.msg)}</b>` + (r.results || []).map(x => `<div class="note">Ports ${(x.bank - 1) * 16 + 1}–${x.bank * 16}: read back <b>${esc(x.check)}</b> · backup ${esc(x.backup)}</div>`).join(""), r.ok ? "ok" : "err");
+}
+function pick(p, ev) {
+  if (ev && (ev.ctrlKey || ev.metaKey)) SEL.ports = SEL.ports.includes(p) ? SEL.ports.filter(x => x !== p) : SEL.ports.concat(p);
+  else SEL.ports = [p];
+  SEL.ports.sort((a, b) => a - b); render();
+}
+async function checkPlaying() {
+  const el = document.getElementById("playing"); el.textContent = "checking…";
+  const r = await api("/api/playing", {controller: DATA.controllers[cur].name});
+  el.innerHTML = !r.ok ? esc(r.msg) : r.playing ? pill(["err", "Yes: show data is arriving. Testing or changing now interrupts it."]) : pill(["ok", "No show data arriving"]);
+  return r.ok && r.playing;
+}
+async function runTest(colour) {
+  const c = DATA.controllers[cur];
+  if (!SEL.ports.length) return say("Pick a port first.", "warn");
+  if (colour) {
+    const playing = await checkPlaying();
+    if (!confirm(`${playing ? "⚠ A SHOW IS PLAYING. " : ""}Blink ${CNAMES[colour][0]} on ${c.name} port(s) ${SEL.ports.join(", ")}?\n\nThose lights stop following the show until the test stops (automatically after ${document.getElementById("secs").selectedOptions[0].text}).`)) return;
+  }
+  say("Sending…");
+  const r = await api("/api/test", {controller: c.name, ports: SEL.ports, colour, seconds: +document.getElementById("secs").value});
+  say(esc(r.msg), r.ok ? "ok" : "err");
+}
+async function savePort() {
+  const c = DATA.controllers[cur], changes = {}, lines = [];
+  const lab = {bright: "Brightness", gamma: "Gamma", pixels: "Pixel count", start: "Start channel", dir: "Direction", rgb: "Colour order", null: "Null pixels"};
+  const show = (k, v) => k === "dir" ? (v === "1" ? "Reverse" : "Forward") : k === "rgb" ? (c.rgbOpts[+v] || v) : k === "bright" ? v + " %" : v;
+  for (const k of Object.keys(lab)) {
+    const el = document.getElementById("f_" + k), v = String(el.value).trim();
+    if (v !== String(el.dataset.was)) { changes[k] = v; lines.push(`• ${lab[k]}: ${show(k, el.dataset.was)} → ${show(k, v)}`); }
+  }
+  if (!lines.length) return say("Nothing changed: edit a box first.", "warn");
+  const playing = await checkPlaying();
+  if (!confirm(`${playing ? "⚠ A SHOW IS PLAYING.\n\n" : ""}Save on ${c.name}, port(s) ${SEL.ports.join(", ")}:\n\n${lines.join("\n")}\n\nThe current settings are backed up first.${c.fullControl ? "\n\nxLights has full control: also change this in xLights, or its next Upload Output undoes it." : ""}`)) return;
+  say("Saving…");
+  const r = await api("/api/port", {controller: c.name, ports: SEL.ports, changes});
+  if (r.results) {
+    say(`<b>${esc(r.msg)}</b>` + r.results.map(x => `<div class="note">Ports ${(x.bank - 1) * 16 + 1}–${x.bank * 16}: ${esc(x.changed.join("; "))} · read back: <b>${esc(x.check)}</b> · backup: ${esc(x.backup)}</div>`).join(""), r.ok ? "ok" : "err");
+    await refreshData();
+  } else say(esc(r.msg), "err");
+}
+async function loadBackups() {
+  const r = await api("/api/backups", {controller: DATA.controllers[cur].name});
+  document.getElementById("bk").innerHTML = !r.ok ? esc(r.msg) : !r.backups.length ? '<span class="empty">No backups yet.</span>' :
+    r.backups.map(b => `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--line);padding:5px 0"><span class="note">Ports ${(b.bank - 1) * 16 + 1}–${b.bank * 16} · ${esc(b.saved.replace("T", " "))}</span><button class="btn ghost" onclick='restore(${JSON.stringify(b.file)})'>Restore</button></div>`).join("");
+}
+async function restore(file) {
+  if (!confirm(`Put this group of 16 ports back exactly as it was?\n\n${file}`)) return;
+  const r = await api("/api/restore", {controller: DATA.controllers[cur].name, file});
+  say(esc(r.msg), r.ok ? "ok" : "err"); await refreshData();
+}
+async function goLive() {
+  if (!confirm("Turn on LIVE controls?\n\nTests will light real ports and changes will be saved on your controllers (each backed up first).\nDo it outside show hours. It stays live until you close the helper window.")) return;
+  const r = await api("/api/live");
+  if (r.ok) { CONTROL.dry = false; CONTROL.canGoLive = false; say("Live controls are on.", "ok"); render(); } else say(esc(r.msg), "err");
+}
+async function refreshData() {
+  const r = await api("/api/refresh"); if (r.ok) { DATA = r.data; render(); }
+}
+
+/* ---------- shell ---------- */
+function render() {
+  nav();
+  const c = DATA.controllers[cur];
+  let h = "";
+  if (page === "status") h = status(c);
+  else if (page === "all") h = allProps(c);
+  else if (page === "issues") h = issues(c);
+  else if (page === "help") h = control(c) + help(c);
+  else { const b = +page.slice(1); c.streams.filter(s => Math.floor((s.first - 1) / 16) === b).forEach(s => h += streamBlock(c, s)); }
+  h += `<p class="foot">Read from the controllers and <b>${esc(DATA.show)}</b> on ${esc(DATA.made)}. ${CONTROL ? (CONTROL.dry ? "Control helper running in dry-run mode." : "Control helper running: every change is logged in <i>control log.txt</i>.") : "Read-only: nothing was changed on any controller."}</p>`;
+  document.getElementById("main").innerHTML = h;
+  if (page === "help") helpPort();
+  highlight();
+}
+function go(i, p) { cur = i; page = p; render(); history.replaceState(null, "", "#" + i + "/" + p); window.scrollTo(0, 0); }
+function highlight() {
+  const q = document.getElementById("q").value.trim().toLowerCase();
+  document.querySelectorAll(".chip").forEach(e => e.classList.toggle("hit", !!q && e.dataset.n.toLowerCase().includes(q)));
+}
+document.getElementById("q").addEventListener("input", () => {
+  const q = document.getElementById("q").value.trim().toLowerCase();
+  if (q) for (let i = 0; i < DATA.controllers.length; i++) for (const s of DATA.controllers[i].streams) {
+    const names = s.ports.flatMap(p => p.props.map(x => x.name)).concat((s.smart || []).flatMap(r => r.outputs.flatMap(o => (o.props || []).map(x => x.name))));
+    if (names.some(n => n.toLowerCase().includes(q))) {
+      const pg = "b" + Math.floor((s.first - 1) / 16);
+      if (cur !== i || page !== pg) { cur = i; page = pg; render(); }
+      highlight(); const el = document.querySelector(".chip.hit"); if (el) el.scrollIntoView({block: "center", behavior: "smooth"});
+      return;
+    }
+  }
+  highlight();
+});
+const m = location.hash.match(/#(\d+)\/(\w+)/);
+if (m && DATA.controllers[+m[1]]) { cur = +m[1]; page = m[2]; }
+render();
+</script>
+</body>
+</html>

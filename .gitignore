@@ -1,0 +1,6 @@
+# made on each user's PC: contains their controller addresses and layout
+settings.json
+backups/
+control log.txt
+HinksPix wiring map.html
+__pycache__/
