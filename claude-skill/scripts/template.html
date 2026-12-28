@@ -283,14 +283,15 @@ function issues(c) {
   return h;
 }
 async function applyFixes(list) {
-  const c = DATA.controllers[cur], out = [];
+  const c = DATA.controllers[cur], out = []; let again = false;
   for (const a of list) {
     const r = await api("/api/port", {controller: c.name, ports: a.ports, changes: a.changes});
+    if (r.restart) again = true;
     out.push(`<div class="note">${r.ok ? "✓" : "✗"} ${esc(a.label)}${r.results ? " · read back: <b>" + esc(r.results.map(x => x.check).join(", ")) + "</b>" : " · " + esc(r.msg)}</div>`);
     if (!r.ok) break;
   }
   await refreshData();
-  say(`<b>Fixes on ${esc(c.name)}</b>${out.join("")}<div class="note">Backups are on the Test / change tab under Undo.</div>`, out.every(x => x.includes("✓")) ? "ok" : "err");
+  say(`<b>Fixes on ${esc(c.name)}</b>${out.join("")}<div class="note">Backups are on the Test / change tab under Undo.</div>${again ? RESTART : ""}`, out.every(x => x.includes("✓")) ? "ok" : "err");
 }
 async function fixOne(n) {
   const c = DATA.controllers[cur], a = c.issues[n].action;
@@ -361,6 +362,17 @@ async function api(path, body) {
 }
 function say(html, kind) { MSG = `<div class="warnbox" style="background:${kind === "ok" ? "var(--ok-soft)" : kind === "err" ? "var(--err-soft)" : "var(--warn-soft)"};border-color:${kind === "ok" ? "#bfe6cd" : kind === "err" ? "#f5c2c2" : "#f3d9a4"}">${html}</div>`; const el = document.getElementById("msg"); if (el) el.innerHTML = MSG; }
 
+const RESTART = `<div style="margin-top:8px"><b>One more step:</b> the controller uses port changes only after a restart. Its lights go dark for about 30 seconds.
+  <button class="btn" onclick="restartCtl()">Restart the controller…</button></div>`;
+async function restartCtl() {
+  const c = DATA.controllers[cur];
+  if (!confirm(`Restart ${c.name}?\n\nIts lights go dark for about 30 seconds. Do this only when no show is playing.`)) return;
+  say(`Restarting ${esc(c.name)}… this takes about 30 seconds. Please wait.`);
+  const r = await api("/api/reset", {controller: c.name});
+  if (r.ok) await refreshData();
+  say(`<b>${esc(r.msg)}</b>`, r.ok ? "ok" : "err");
+}
+
 function control(c) {
   if (!CONTROL) return `<div class="card"><h2>Live controls are off</h2><p>This copy of the map is a plain file. To test ports and change settings from here, start it with <b>Open wiring map (with controls).cmd</b>. It runs a small helper on this PC that talks to the controllers.</p></div>`;
   if (!c.hinks || !c.online) return `<div class="card"><h2>Live controls</h2><p class="empty">${esc(c.name)} is ${c.hinks ? "offline" : "not a HinksPix controller"}, so it can't be controlled from here.</p></div>`;
@@ -372,7 +384,7 @@ function control(c) {
   return `<div class="card"><h2>Live controls — ${esc(c.name)} ${CONTROL.dry ? pill(["warn", CONTROL.canGoLive ? "PRACTICE MODE: nothing is sent to the controllers" : "DRY RUN: commands are logged, nothing is sent"]) : pill(["ok", "connected"])}</h2>
    ${CONTROL.dry && CONTROL.canGoLive ? `<div class="warnbox" style="background:var(--brand-soft);border-color:var(--brand)">You're in <b>practice mode</b>: try every button, nothing changes on your controllers (what would be sent is written to <i>control log.txt</i>).
      When you're ready to blink real lights and save real settings: <button class="btn" onclick="goLive()">Turn on live controls…</button></div>` : ""}
-   <div class="warnbox"><b>Real lights, real settings.</b> A test takes over the chosen ports until it stops. A change is saved on the controller right away.
+   <div class="warnbox"><b>Real lights, real settings.</b> A test takes over the chosen ports until it stops. A change is saved right away, and the controller starts using it after a restart (the button appears after each save).
     Every change is backed up first and can be undone below.${c.fullControl ? " xLights has <b>full control</b> of this controller, so make the same change in xLights too, or its next <b>Upload Output</b> puts the old value back." : ""}
     <div style="margin-top:6px"><button class="btn ghost" onclick="checkPlaying()">Is a show playing right now?</button> <span id="playing"></span></div></div>
    <div id="msg">${MSG}</div>
@@ -430,10 +442,12 @@ function rescue(c) {
    <p class="note">${free.length} free local port${free.length === 1 ? "" : "s"}. Picking a port that's in use swaps the two (same group of 16 only).</p>
    <p><button class="btn" onclick="moveTest()">1 · Blink the dead port (confirm it's the one)</button>
       <button class="btn" onclick="movePort()">2 · Move it…</button>
-      <button class="btn ghost" onclick="moveTest(true)">3 · Blink the new port</button></p>
+      <button class="btn" onclick="restartCtl()">3 · Restart the controller…</button>
+      <button class="btn ghost" onclick="moveTest(true)">4 · Blink the new port</button></p>
    <ol class="note" style="margin:4px 0 0 18px">
     <li>Blink the dead port first. If its lights come on, the port isn't dead: the problem is the cable or lights, and a move won't help.</li>
-    <li>Press Move. Then unplug the cable from the dead port and plug it into the new port. Power and fuse come with the new port.</li>
+    <li>Press Move. Then turn the controller's power off, move the cable from the dead port to the new port, and turn it back on. That also restarts it. Power and fuse come with the new port.</li>
+    <li>Moved the cable already? Press Restart instead: the new port stays dark until the controller restarts.</li>
     <li>Blink the new port to check, then you're set for the night.</li>
     <li>Tomorrow: make it permanent in xLights (change the props' port to the new one, Upload Output), or fix the port and press Restore.${c.fullControl ? " <b>Until then, don't Upload Output from xLights</b>: it would put the data back on the dead port." : ""}</li>
    </ol>`}
@@ -458,7 +472,7 @@ async function movePort() {
   say("Moving…");
   const r = await api("/api/move", {controller: c.name, from, to, swap});
   if (r.results) await refreshData();
-  say(`<b>${esc(r.msg)}</b>` + (r.results || []).map(x => `<div class="note">Ports ${(x.bank - 1) * 16 + 1}–${x.bank * 16}: read back <b>${esc(x.check)}</b> · backup ${esc(x.backup)}</div>`).join(""), r.ok ? "ok" : "err");
+  say(`<b>${esc(r.msg)}</b>` + (r.results || []).map(x => `<div class="note">Ports ${(x.bank - 1) * 16 + 1}–${x.bank * 16}: read back <b>${esc(x.check)}</b> · backup ${esc(x.backup)}</div>`).join("") + (r.restart ? RESTART : ""), r.ok ? "ok" : "err");
 }
 function pick(p, ev) {
   if (ev && (ev.ctrlKey || ev.metaKey)) SEL.ports = SEL.ports.includes(p) ? SEL.ports.filter(x => x !== p) : SEL.ports.concat(p);
@@ -496,7 +510,7 @@ async function savePort() {
   say("Saving…");
   const r = await api("/api/port", {controller: c.name, ports: SEL.ports, changes});
   if (r.results) {
-    say(`<b>${esc(r.msg)}</b>` + r.results.map(x => `<div class="note">Ports ${(x.bank - 1) * 16 + 1}–${x.bank * 16}: ${esc(x.changed.join("; "))} · read back: <b>${esc(x.check)}</b> · backup: ${esc(x.backup)}</div>`).join(""), r.ok ? "ok" : "err");
+    say(`<b>${esc(r.msg)}</b>` + r.results.map(x => `<div class="note">Ports ${(x.bank - 1) * 16 + 1}–${x.bank * 16}: ${esc(x.changed.join("; "))} · read back: <b>${esc(x.check)}</b> · backup: ${esc(x.backup)}</div>`).join("") + (r.restart ? RESTART : ""), r.ok ? "ok" : "err");
     await refreshData();
   } else say(esc(r.msg), "err");
 }
@@ -508,7 +522,7 @@ async function loadBackups() {
 async function restore(file) {
   if (!confirm(`Put this group of 16 ports back exactly as it was?\n\n${file}`)) return;
   const r = await api("/api/restore", {controller: DATA.controllers[cur].name, file});
-  say(esc(r.msg), r.ok ? "ok" : "err"); await refreshData();
+  say(esc(r.msg) + (r.restart ? RESTART : ""), r.ok ? "ok" : "err"); await refreshData();
 }
 async function goLive() {
   if (!confirm("Turn on LIVE controls?\n\nTests will light real ports and changes will be saved on your controllers (each backed up first).\nDo it outside show hours. It stays live until you close the helper window.")) return;

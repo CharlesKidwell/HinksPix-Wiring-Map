@@ -11,6 +11,16 @@ Not made by, or affiliated with, HinksPix or xLights. See *Disclaimer* below.
 
 ---
 
+## New in 1.1 (please update from 1.0)
+
+- **Fixed: light type on older controllers (PRO V1/V2).** Saving a port in 1.0 also cleared the light type
+  (for example WS2811) on that whole group of 16 ports. 1.1 keeps every port's type. If you saved port
+  changes on a V1/V2 with 1.0, open the controller's own port page and check the type column, or run Upload
+  Output from xLights.
+- **New: Restart button.** The controller only uses port changes after a restart, so the page now offers one
+  after each save. It refuses while a show is playing.
+- **Fixed: false "no data arriving" messages** while a show was playing.
+
 ## What it does
 
 | | |
@@ -43,7 +53,7 @@ You do **not** need Claude or any AI to use it.
 
 ## How to use it
 
-1. Download and unzip this folder anywhere (for example `Documents\HinksPix-Wiring-Map`).
+1. Download the latest release and unzip this folder anywhere (for example `Documents\HinksPix-Wiring-Map`).
 2. Double-click **`Open wiring map.cmd`** for a look-only map. It never changes your controllers.
 3. Or double-click **`Open wiring map (with controls).cmd`** for the map with tests and changes.
    Keep the black window open while you use it; close it when done.
@@ -87,7 +97,7 @@ python3 -I hinkscontrol.py --practice   # map with controls (practice mode first
 ## How it talks to the controllers
 
 It uses the same requests the controller's own web pages use (`GetInfo.cgi` rows). Reading uses rows
-below 2000. Tests use row 2020 after opening the test page for that group of ports, and saving a group
+below 2000. The Restart button uses row 1111. Tests use row 2020 after opening the test page for that group of ports, and saving a group
 of 16 ports uses rows 3041–3045. Smart receiver rows are never written. HinksPix does not publish these,
 so a **firmware update could change them**. If something looks wrong after an update, use the look-only
 map and report it.

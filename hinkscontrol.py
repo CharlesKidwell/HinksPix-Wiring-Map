@@ -7,7 +7,10 @@ Sends exactly the commands the controller's own web pages send:
          then ROW 2020 with DATA "P,<colour>,<16 port flags>,"   colour 0 = stop, 1 red, 2 green,
          3 blue, 4 white, 5 RGBW
   save:  ROW 3041..3045 (bank 1..5) with DATA = 16 port lines
-         "port,matrix,start,pixels,end,dir,rgb,null,bright,gamma|" + "||"
+         "port,type,start,pixels,end,dir,rgb,null,bright,gamma|" + "||"
+         type = the light type code (list in ROW 1000, 1 = WS2811). The V1/V2 needs it; the V3 shows 0.
+         It is always sent back exactly as the controller had it.
+  reset: ROW 1111 (restarts the controller). Its port page says "Reset at END to Activate".
 Smart receiver settings are never written.
 
 Safety: listens on 127.0.0.1 only and needs the secret token in the page; backs up the bank before
@@ -83,17 +86,17 @@ def read_bank(ip, bank):
     return lines
 
 
-def read_smart_matrix(ip, bank):
-    """Matrix code per port, as the page computes it: 10/11 on all 4 ports of a group whose first
-    receiver is a 64x64 / 128x128 matrix panel, else 0."""
-    out = [0] * 16
-    for k in range(4):
-        st, body = http_get(ip, "/GetInfo.cgi", 1050 + (bank - 1) * 10 + k)
-        rows = [r.split(",") for r in body.split("|") if r.count(",") >= 5]
-        if rows and rows[0][1] in ("3", "4"):
-            for j in range(4):
-                out[k * 4 + j] = 10 if rows[0][1] == "3" else 11
-    return out
+def light_type(c, bank, lines):
+    """Type code to give a port that has none yet: the one this controller's other ports in use have.
+    (0 on every used port, as xLights leaves it on the V3, stays 0.)"""
+    def common(ls):
+        t = [l[1] for l in ls if int(l[3]) > 0]
+        return max(set(t), key=t.count) if t else None
+    found = common(lines)
+    for b, kind in sorted((c.get("boards") or {}).items()):
+        if found is None and kind == 1 and b != bank:
+            found = common(read_bank(c["ip"], b))
+    return found or "0"
 
 
 def show_playing(ip):
@@ -114,9 +117,8 @@ def backup(c, bank, lines):
     return fn
 
 
-def write_bank(c, bank, lines, matrix, why):
-    ds = "".join(f"{l[0]},{matrix[i]},{l[2]},{l[3]},{l[4]},{l[5]},{l[6]},{l[7]},{l[8]},{l[9]}|"
-                 for i, l in enumerate(lines)) + "||"
+def write_bank(c, bank, lines, why):
+    ds = "".join(",".join(l[:10]) + "|" for l in lines) + "||"
     log(f"WRITE {c['name']} ({c['ip']}) bank {bank} ROW {3040 + bank}: {why}")
     log(f"      DATA {ds}")
     if DRY:
@@ -170,6 +172,7 @@ def auto_stop(name, bank, ports):
 
 
 FIELDS = {"start": 2, "pixels": 3, "dir": 5, "rgb": 6, "null": 7, "bright": 8, "gamma": 9}
+CHECKED = (1, 2, 3, 5, 6, 7, 8, 9)       # read back after a save: light type + everything in FIELDS
 
 
 def do_port(c, ports, changes):
@@ -216,23 +219,24 @@ def apply_bank(c, bank, mutate):
     ip = c["ip"]
     lines = read_bank(ip, bank)
     before = [list(l) for l in lines]
-    matrix = read_smart_matrix(ip, bank)
     what = mutate(lines, before)
     for l, b in zip(lines, before):
         if l != b:
             fix_end(l)
+            if int(l[3]) > 0 and int(b[3]) == 0 and l[1] == "0":   # port newly put to use
+                l[1] = light_type(c, bank, before)
     used = sorted((int(l[2]), int(l[4]), int(l[0])) for l in lines if int(l[3]) > 0)
     for a, b in zip(used, used[1:]):          # channels must not overlap inside the group
         if b[0] <= a[1]:
             raise ValueError(f"port {a[2]} (ch {a[0]}-{a[1]}) would overlap port {b[2]} (ch {b[0]}-{b[1]}); nothing sent")
     fn = backup(c, bank, before)
-    res = write_bank(c, bank, lines, matrix, "; ".join(what))
+    res = write_bank(c, bank, lines, "; ".join(what))
     check = "not checked (dry run)"
     if not DRY:
         time.sleep(0.5)
         after = read_bank(ip, bank)
         diff = [f"port {a[0]} field {i}: wanted {w[i]}, controller has {a[i]}"
-                for a, w in zip(after, lines) for i in FIELDS.values() if a[i] != w[i]]
+                for a, w in zip(after, lines) for i in CHECKED if a[i] != w[i]]
         check = "confirmed" if not diff else "MISMATCH: " + "; ".join(diff)
         log(f"      read back: {check}")
     return {"bank": bank, "backup": fn, "changed": what, "sent": res, "check": check}
@@ -240,11 +244,12 @@ def apply_bank(c, bank, mutate):
 
 def finish(c, results, word):
     return {"ok": all(r["check"] in ("confirmed", "not checked (dry run)") for r in results), "results": results,
+            "restart": True,
             "msg": (word if not DRY else "Dry run: logged, nothing sent")
                    + (". xLights has full control of this controller: change it in xLights too, or the next Upload Output puts the old value back." if c.get("fullControl") else "")}
 
 
-MOVE_FIELDS = (2, 3, 5, 6, 7, 8, 9)      # start, pixels, dir, rgb, null, bright, gamma (end is recomputed)
+MOVE_FIELDS = (1, 2, 3, 5, 6, 7, 8, 9)   # light type, start, pixels, dir, rgb, null, bright, gamma (end is recomputed)
 
 
 def do_move(c, src, dst, swap):
@@ -286,7 +291,7 @@ def do_move(c, src, dst, swap):
     log(f"MOVE {c['name']}: {label}")
     r = finish(c, results, "Moved" if not swap else "Swapped")
     r["msg"] += (f" Now move the cable from port {src} to port {dst}" + (f" (and port {dst}'s cable to port {src})" if swap else "")
-                 + ", then blink-test the new port. To undo: Restore the backups under Undo.")
+                 + ", restart the controller, then blink-test the new port. To undo: Restore the backups under Undo.")
     return r
 
 
@@ -295,15 +300,52 @@ def do_restore(c, fn):
     b = json.load(open(path))
     if b["ip"] != c["ip"]:
         raise ValueError("that backup is for another controller")
-    matrix = read_smart_matrix(c["ip"], b["bank"])
-    res = write_bank(c, b["bank"], b["lines"], matrix, f"restore {fn}")
+    lines = [list(l) for l in b["lines"]]
+    now = {l[0]: l for l in read_bank(c["ip"], b["bank"])}
+    if all(l[1] == "0" for l in lines) and any(l[1] != "0" for l in now.values()):
+        # a backup made after an old version of this tool had wiped the light types: don't bring that back
+        kind = light_type(c, b["bank"], list(now.values()))
+        for l in lines:
+            l[1] = now[l[0]][1] if now[l[0]][1] != "0" else kind if int(l[3]) > 0 else "0"
+        log("      backup has no light types: keeping the controller's own")
+    backup(c, b["bank"], list(now.values()))
+    res = write_bank(c, b["bank"], lines, f"restore {fn}")
     check = "not checked (dry run)"
     if not DRY:
         time.sleep(0.5)
         after = read_bank(c["ip"], b["bank"])
-        check = "confirmed" if all(a[i] == w[i] for a, w in zip(after, b["lines"]) for i in FIELDS.values()) else "MISMATCH - check the controller"
+        check = "confirmed" if all(a[i] == w[i] for a, w in zip(after, lines) for i in CHECKED) else "MISMATCH - check the controller"
         log(f"      read back: {check}")
-    return {"ok": check != "MISMATCH - check the controller", "msg": f"Restored {fn}: {res}, {check}"}
+    return {"ok": check != "MISMATCH - check the controller", "restart": True, "msg": f"Restored {fn}: {res}, {check}"}
+
+
+def do_reset(c, wait=75):
+    """Restart the controller (same command as its own Reset) and wait until it answers again."""
+    ip = c["ip"]
+    if show_playing(ip):
+        raise ValueError("show data is arriving, so the controller was not restarted. Stop the player first.")
+    log(f"RESET {c['name']} ({ip}) ROW 1111")
+    if DRY:
+        return {"ok": True, "msg": "Dry run: logged, the controller was not restarted"}
+    for key in [k for k in TIMERS if k[0] == ip]:       # a restart ends any test
+        TIMERS.pop(key).cancel()
+        ACTIVE.pop(key, None)
+    t0 = time.time()
+    try:
+        http_get(ip, "/GetInfo.cgi", 1111, timeout=4)
+    except Exception:
+        pass                                            # it may restart before answering
+    time.sleep(5)
+    while time.time() - t0 < wait:
+        try:
+            if "," in http_get(ip, "/GetInfo.cgi", 1100, timeout=3)[1]:
+                log(f"      {c['name']} is back after {time.time() - t0:.0f} s")
+                return {"ok": True, "msg": f"{c['name']} restarted and is answering again. Saved port changes are now active."}
+        except Exception:
+            pass
+        time.sleep(2)
+    log(f"      {c['name']} NOT back after {wait} s")
+    return {"ok": False, "msg": f"{c['name']} has not answered for {wait} seconds. Turn its power off, wait 30 seconds, and turn it back on."}
 
 
 def list_backups(c):
@@ -384,6 +426,8 @@ class H(http.server.BaseHTTPRequestHandler):
                     res = do_move(c, int(req["from"]), int(req["to"]), bool(req.get("swap")))
                 elif path == "/api/restore":
                     res = do_restore(c, req["file"])
+                elif path == "/api/reset":
+                    res = do_reset(c)
                 else:
                     return self.send(404, '{"ok":false,"msg":"unknown action"}')
                 return self.send(200, json.dumps(res))

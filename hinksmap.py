@@ -4,7 +4,7 @@ props to ports / receivers / outputs, and writes one self-contained HTML page.
 
 usage: python -I hinksmap.py "<show folder>" "<output.html>" [--offline]
 """
-import json, sys, re, os, datetime, http.client, urllib.request, xml.etree.ElementTree as ET
+import json, sys, re, os, time, datetime, http.client, urllib.request, xml.etree.ElementTree as ET
 
 SHOW = ""          # set by main() or by hinkscontrol.py
 OFFLINE = "--offline" in sys.argv
@@ -79,6 +79,7 @@ def read_controller(ip):
     info["rgbOpts"] = (get(ip, 1001) or "").split(",")[0::2]
     info["status"] = parse_status(get(ip, 906))
     info["univ"] = parse_univ(get(ip, 907))
+    first_look = time.time()
     for row in (1041, 1042, 1043, 1044, 1045):
         d = get(ip, row)
         if not d or "," not in d:
@@ -101,7 +102,9 @@ def read_controller(ip):
                     rows.append({"bid": int(f[0]), "type": int(f[1]), "sp": [int(x) for x in f[2:6]]})
             if rows:
                 info["smart"][bank * 16 + k * 4 + 1] = rows
-    info["univ2"] = parse_univ(get(ip, 907))   # second look: are packet counts still going up?
+    if info["univ"]:       # second look: are packet counts going up? Too soon after the first = false alarms
+        time.sleep(max(0, 1.5 - (time.time() - first_look)))
+        info["univ2"] = parse_univ(get(ip, 907))
     return info
 
 

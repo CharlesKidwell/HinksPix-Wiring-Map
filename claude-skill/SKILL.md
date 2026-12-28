@@ -27,9 +27,9 @@ python -I "<skill dir>\scripts\hinksmap.py" "<xLights show folder>" "<output .ht
   the next port (or, on a smart receiver with SRMaxCascade > 1, the next SR slot first).
 - Each HinksPix controller's own web API, `GET /GetInfo.cgi` with header `ROW: <n>`, only rows the
   controller's own pages read: 1100 common, 906 status lines, 907 universe packet/error counts,
-  1041-1045 port config (port,flag,start,pixels,end,dir,rgb,null,bright,gamma), 1050-1093 smart
+  1041-1045 port config (port,light type,start,pixels,end,dir,rgb,null,bright,gamma), 1050-1093 smart
   receiver rows (bid,type,start pixel for each of the 4 stream ports).
-- NEVER send rows >= 2000 or 910 (those write: save config, install, reset counters, reboot).
+- NEVER send rows >= 2000, 910 or 1111 when only reading (they save config, install, reset counters, restart).
 - One kept-alive connection per controller, one request at a time: the embedded server takes ~1 s
   per new connection and times out on parallel requests.
 
@@ -67,8 +67,11 @@ secret `?t=` token from the helper; POSTs also need the token header and same Or
 Commands are exactly what the controller's own pages send:
 - Test: GET `/Test_<bank>.html` (the controller remembers the bank), confirm ROW 909 says `C,<bank>`,
   then ROW 2020 DATA `P,<colour>,<16 flags>,` (colour 0 stop, 1 red, 2 green, 3 blue, 4 white, 5 RGBW).
-- Save: ROW 3040+bank DATA = 16 lines `port,matrix,start,pixels,end,dir,rgb,null,bright,gamma|` + `||`.
-  matrix = 10/11 when that group's first receiver is a 64x64/128x128 panel, else 0 (as the page does).
+- Save: ROW 3040+bank DATA = 16 lines `port,type,start,pixels,end,dir,rgb,null,bright,gamma|` + `||`.
+  type = light type code (list in ROW 1000, 1 = WS2811). V1/V2 controllers hold 1 there, V3s show 0.
+  ALWAYS send back what the controller had: before 2026-12-28 this tool wrote 0 and wiped it on a V1/V2.
+- Reset: ROW 1111 restarts the controller (about 30 s). Port changes only work after it (the controller's
+  own page: "Reset at END to Activate"); a port that had 0 pixels stays dark until then. `/api/reset`.
   End channel = start + pixels*3 - 1 (0 if no pixels). Smart receiver rows are NEVER written.
 - Every save: validate (allowed brightness/gamma, max pixels 680 or 1024 when common P=1, no channel
   overlap) -> back up the bank to `backups\` -> write -> read back and compare. All logged in `control log.txt`.
